@@ -16,7 +16,7 @@ export default function Login() {
     try {
       const res = await api.post("/api/v1/auth/login", { email, password });
       saveAuth(res.data.token, res.data.user);
-      navigate("/account");
+      navigate("/", { replace: true });
     } catch (e2) {
       setErr(e2?.response?.data?.message || "Login failed.");
     }

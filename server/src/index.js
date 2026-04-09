@@ -11,16 +11,14 @@ import adminGamesRoutes from "./routes/admin.games.js";
 import adminUsersRoutes from "./routes/admin.users.js";
 import uploadsRoutes from "./routes/uploads.js";
 import homeRoutes from "./routes/home.js";
-
+import wishlistRoutes from "./routes/wishlist.js";
+import cartRoutes from "./routes/cart.js";
 const app = express();
 
 // ---------- Body parsing ----------
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 
-// ---------- CORS ----------
-// Cho phép mọi port localhost để tránh Vite đổi port (5173/5174/5175...)
-// Nếu bạn muốn chặt hơn thì giữ whitelist, nhưng thường dev thì dùng regex này cho nhanh.
 app.use(
   cors({
     origin: (origin, cb) => {
@@ -55,6 +53,8 @@ app.use("/api/v1/admin", adminUsersRoutes);
 
 app.use("/api/v1/uploads", uploadsRoutes);
 app.use("/api/v1/home", homeRoutes);
+app.use("/api/v1/wishlist", wishlistRoutes);
+app.use("/api/v1/cart", cartRoutes);
 app.use(
   "/images",
   express.static(path.join(__dirname, "..", "public", "images")),

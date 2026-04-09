@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
+import { FaHeart, FaRegHeart } from "react-icons/fa";
 import {
   addToCart,
   toggleWishlist,
@@ -9,10 +10,27 @@ import { toImageUrl } from "../../utils/image.js";
 
 export default function ProductCard({ product, mode = "store" }) {
   const [wished, setWished] = useState(false);
+  const [wishlistBusy, setWishlistBusy] = useState(false);
 
   useEffect(() => {
-    if (product) setWished(isWishlisted(product.id));
-  }, [product]);
+    if (!product?.id) {
+      setWished(false);
+      return undefined;
+    }
+
+    const syncWishlistState = () => {
+      setWished(isWishlisted(product.id));
+    };
+
+    syncWishlistState();
+    window.addEventListener("store:changed", syncWishlistState);
+    window.addEventListener("auth:changed", syncWishlistState);
+
+    return () => {
+      window.removeEventListener("store:changed", syncWishlistState);
+      window.removeEventListener("auth:changed", syncWishlistState);
+    };
+  }, [product?.id]);
 
   const discount = useMemo(() => {
     const price = Number(product?.price);
@@ -23,8 +41,9 @@ export default function ProductCard({ product, mode = "store" }) {
       Number.isNaN(price) ||
       Number.isNaN(oldPrice) ||
       oldPrice <= price
-    )
+    ) {
       return 0;
+    }
 
     return Math.round(((oldPrice - price) / oldPrice) * 100);
   }, [product]);
@@ -35,6 +54,28 @@ export default function ProductCard({ product, mode = "store" }) {
   const oldPrice = Number(product.oldPrice);
   const showStoreUI = mode !== "library";
 
+  const handleAddToCart = async () => {
+    try {
+      await addToCart(product);
+    } catch (error) {
+      console.error("Failed to add product to cart:", error);
+    }
+  };
+
+  const handleToggleWishlist = async () => {
+    if (wishlistBusy) return;
+
+    setWishlistBusy(true);
+    try {
+      const next = await toggleWishlist(product);
+      setWished(next.some((item) => item.id === product.id));
+    } catch (error) {
+      console.error("Failed to update wishlist:", error);
+    } finally {
+      setWishlistBusy(false);
+    }
+  };
+
   return (
     <div className="rounded-2xl border bg-white overflow-hidden">
       <Link to={`/product/${product.id}`} className="block relative">
@@ -42,7 +83,7 @@ export default function ProductCard({ product, mode = "store" }) {
           <img
             src={toImageUrl(product.image)}
             alt={product.name || "Game"}
-            className="w-full h-full object-cover"
+            className="w-full h-auto object-contain"
             loading="lazy"
             onError={(e) => (e.currentTarget.src = "/images/hero-bg.jpg")}
           />
@@ -59,8 +100,8 @@ export default function ProductCard({ product, mode = "store" }) {
         <Link to={`/product/${product.id}`} className="block">
           <div className="font-semibold line-clamp-1">{product.name}</div>
           <div className="mt-1 text-xs text-black/60">
-            {product.genre || "Unknown"} • {product.platform || "PC"}{" "}
-            {product.rating ? `• ⭐ ${product.rating}` : ""}
+            {product.genre || "Unknown"} | {product.platform || "PC"}{" "}
+            {product.rating ? `| rating ${product.rating}` : ""}
           </div>
         </Link>
 
@@ -83,22 +124,24 @@ export default function ProductCard({ product, mode = "store" }) {
             <button
               type="button"
               className="flex-1 px-4 py-2 rounded-xl bg-black text-white font-semibold"
-              onClick={() => addToCart(product)}
+              onClick={handleAddToCart}
             >
               Add
             </button>
 
             <button
               type="button"
-              className="w-10 h-10 rounded-xl border flex items-center justify-center"
-              onClick={() => {
-                toggleWishlist(product);
-                setWished(isWishlisted(product.id));
-              }}
+              disabled={wishlistBusy}
+              className={`w-10 h-10 rounded-xl border flex items-center justify-center transition ${
+                wished
+                  ? "border-red-200 bg-red-50 text-red-500"
+                  : "hover:bg-black hover:text-white"
+              }`}
+              onClick={handleToggleWishlist}
               aria-label="Toggle wishlist"
               title="Wishlist"
             >
-              {wished ? "♥" : "♡"}
+              {wished ? <FaHeart size={16} /> : <FaRegHeart size={16} />}
             </button>
           </div>
         )}

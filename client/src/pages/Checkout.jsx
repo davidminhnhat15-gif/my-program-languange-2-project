@@ -1,36 +1,123 @@
-// client/src/pages/Checkout.jsx
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { getCartItems, setCartItems } from "../store/storage.js";
+import { FaQrcode } from "react-icons/fa";
+import { SiApplepay, SiPaypal, SiRevolut } from "react-icons/si";
+import { getCartItems } from "../store/storage.js";
 import { isAuthenticated } from "../store/auth.js";
 import { addToLibrary } from "../api/library.js";
+import { clearCartAll, loadCart } from "../store/actions.js";
 import { toImageUrl } from "../utils/image.js";
+import PageSurface from "../components/common/PageSurface.jsx";
 
 const METHODS = [
-  { id: "applepay", label: "Apple Pay", fee: 0, icon: "🍎" },
-  { id: "revolut", label: "Revolut Pay", fee: 0, icon: "Ⓡ" },
-  { id: "card", label: "Card payment", fee: 0, icon: "💳" },
-  { id: "paypal", label: "PayPal", fee: 0.2, icon: "🅿️" },
-  { id: "qrcode", label: "QR Code", fee: 0.0, icon: "🔳" },
-  { id: "blik", label: "BLIK", fee: 0.84, icon: "🔵" },
+  { id: "applepay", label: "Apple Pay", fee: 0 },
+  { id: "revolut", label: "Revolut Pay", fee: 0 },
+  { id: "card", label: "Card payment", fee: 0 },
+  { id: "paypal", label: "PayPal", fee: 0.2 },
+  { id: "qrcode", label: "QR Code", fee: 0 },
+  { id: "blik", label: "BLIK", fee: 0.84 },
 ];
 
-function onlyDigits(s) {
-  return String(s || "").replace(/\D/g, "");
+function PaymentLogo({ id, selected }) {
+  const shell =
+    "shrink-0 w-20 h-12 rounded-2xl border flex items-center justify-center";
+
+  if (id === "applepay") {
+    return (
+      <div className={`${shell} bg-black text-white border-black`}>
+        <SiApplepay className="text-[32px]" />
+      </div>
+    );
+  }
+
+  if (id === "revolut") {
+    return (
+      <div
+        className={`${shell} bg-white text-black ${
+          selected ? "border-black shadow-sm" : "border-black/10"
+        }`}
+      >
+        <SiRevolut className="text-[30px]" />
+      </div>
+    );
+  }
+
+  if (id === "card") {
+    return (
+      <div className={`${shell} border-slate-950 bg-slate-950`}>
+        <div className="relative w-14 h-8 rounded-lg overflow-hidden border border-white/20 bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-700">
+          <div className="absolute left-2 top-2 h-1.5 w-7 rounded-full bg-white/80" />
+          <div className="absolute left-2 top-4 h-1 w-4 rounded-full bg-white/55" />
+          <div className="absolute right-2 bottom-2 flex items-center">
+            <span className="h-3 w-3 rounded-full bg-amber-300/95" />
+            <span className="-ml-1.5 h-3 w-3 rounded-full bg-orange-500/95" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "paypal") {
+    return (
+      <div
+        className={`${shell} ${
+          selected
+            ? "border-[#003087] bg-[#003087] text-white"
+            : "border-[#003087]/20 bg-white text-[#003087]"
+        }`}
+      >
+        <SiPaypal className="text-[28px]" />
+      </div>
+    );
+  }
+
+  if (id === "qrcode") {
+    return (
+      <div
+        className={`${shell} ${
+          selected
+            ? "border-neutral-950 bg-neutral-950 text-white"
+            : "border-black/10 bg-white text-black"
+        }`}
+      >
+        <FaQrcode className="text-[25px]" />
+      </div>
+    );
+  }
+
+  return (
+    <div className={`${shell} border-black bg-white`}>
+      <div className="inline-flex items-center gap-1 rounded-lg bg-black px-2.5 py-1.5">
+        <span className="h-2 w-2 rounded-full bg-rose-500" />
+        <span className="text-[11px] font-black tracking-[0.22em] text-white">
+          BLIK
+        </span>
+      </div>
+    </div>
+  );
 }
+
+function onlyDigits(value) {
+  return String(value || "").replace(/\D/g, "");
+}
+
 function formatCardNumber(value) {
-  const d = onlyDigits(value).slice(0, 19);
-  return d.replace(/(.{4})/g, "$1 ").trim();
+  const digits = onlyDigits(value).slice(0, 19);
+  return digits.replace(/(.{4})/g, "$1 ").trim();
 }
+
 function formatExpiry(value) {
-  const d = onlyDigits(value).slice(0, 4);
-  if (d.length <= 2) return d;
-  return `${d.slice(0, 2)}/${d.slice(2)}`;
+  const digits = onlyDigits(value).slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
 }
+
 function isValidExpiry(mmYY) {
   if (!/^\d{2}\/\d{2}$/.test(mmYY)) return false;
+
   const mm = Number(mmYY.slice(0, 2));
   const yy = Number(mmYY.slice(3, 5));
+
   if (mm < 1 || mm > 12) return false;
 
   const now = new Date();
@@ -47,7 +134,6 @@ export default function Checkout() {
 
   const [items, setItems] = useState([]);
   const [method, setMethod] = useState("card");
-
   const [form, setForm] = useState({
     email: "",
     name: "",
@@ -56,57 +142,125 @@ export default function Checkout() {
     address: "",
     zip: "",
   });
-
   const [card, setCard] = useState({
     number: "",
     holder: "",
     expiry: "",
     cvv: "",
   });
-
   const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!isAuthenticated()) {
-      navigate("/login");
-      return;
-    }
-    setItems(getCartItems());
+    let active = true;
+
+    const syncFromStore = () => {
+      if (active) {
+        setItems(getCartItems());
+      }
+    };
+
+    const hydrateCheckout = async () => {
+      if (!isAuthenticated()) {
+        navigate("/login");
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setErr("");
+
+        const list = await loadCart();
+        if (!active) return;
+
+        setItems(Array.isArray(list) ? list : []);
+      } catch (error) {
+        if (!active) return;
+
+        setItems(getCartItems());
+        setErr(error?.response?.data?.message || "Failed to load cart.");
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    hydrateCheckout();
+
+    window.addEventListener("store:changed", syncFromStore);
+    window.addEventListener("storage", syncFromStore);
+
+    return () => {
+      active = false;
+      window.removeEventListener("store:changed", syncFromStore);
+      window.removeEventListener("storage", syncFromStore);
+    };
   }, [navigate]);
 
   const subtotal = useMemo(
-    () => items.reduce((s, it) => s + it.price * (it.qty || 1), 0),
+    () =>
+      items.reduce(
+        (sum, item) => sum + Number(item.price || 0) * Number(item.qty || 1),
+        0,
+      ),
     [items],
   );
 
   const serviceFee = subtotal > 0 ? 1.99 : 0;
 
   const methodFee = useMemo(() => {
-    const m = METHODS.find((x) => x.id === method);
-    return m ? m.fee : 0;
+    const selected = METHODS.find((item) => item.id === method);
+    return selected ? selected.fee : 0;
   }, [method]);
 
   const total = subtotal + serviceFee + methodFee;
 
+  if (loading) {
+    return (
+      <div className="max-w-6xl mx-auto px-4 py-10">
+        <PageSurface>
+          <h1 className="text-2xl font-bold">Checkout</h1>
+          <p className="mt-3 text-black/60">Loading checkout...</p>
+        </PageSurface>
+      </div>
+    );
+  }
+
   if (items.length === 0) {
     return (
       <div className="max-w-6xl mx-auto px-4 py-10">
-        <h1 className="text-2xl font-bold">Checkout</h1>
-        <p className="mt-3 text-black/60">Your cart is empty.</p>
-        <Link to="/catalog" className="underline">
-          Back to catalog
-        </Link>
+        <PageSurface>
+          <h1 className="text-2xl font-bold">Checkout</h1>
+          <p className="mt-3 text-black/60">Your cart is empty.</p>
+          <Link to="/catalog" className="underline">
+            Back to catalog
+          </Link>
+        </PageSurface>
       </div>
     );
   }
 
   const validateCard = () => {
-    const num = onlyDigits(card.number);
-    if (num.length < 13 || num.length > 19) return "Card number is invalid.";
-    if (!card.holder.trim()) return "Card holder name is required.";
-    if (!isValidExpiry(card.expiry)) return "Expiry is invalid (MM/YY).";
+    const number = onlyDigits(card.number);
+    if (number.length < 13 || number.length > 19) {
+      return "Card number is invalid.";
+    }
+
+    if (!card.holder.trim()) {
+      return "Card holder name is required.";
+    }
+
+    if (!isValidExpiry(card.expiry)) {
+      return "Expiry is invalid (MM/YY).";
+    }
+
     const cvv = onlyDigits(card.cvv);
-    if (cvv.length < 3 || cvv.length > 4) return "CVV is invalid.";
+    if (cvv.length < 3 || cvv.length > 4) {
+      return "CVV is invalid.";
+    }
+
     return "";
   };
 
@@ -128,38 +282,47 @@ export default function Checkout() {
     }
 
     try {
-      const gameIds = items.map((it) => it.id);
-      await addToLibrary(gameIds);
+      setSubmitting(true);
 
-      setCartItems([]);
-      setItems([]);
+      const gameIds = [
+        ...new Set(
+          items
+            .map((item) => Number(item.id))
+            .filter((itemId) => Number.isFinite(itemId)),
+        ),
+      ];
+
+      await addToLibrary(gameIds);
+      await clearCartAll();
       navigate("/thank-you");
-    } catch (e2) {
-      setErr(e2?.response?.data?.message || "Failed to save library.");
+    } catch (error) {
+      setErr(error?.response?.data?.message || "Failed to save library.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      <div className="flex items-end justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Checkout</h1>
-          <p className="text-sm text-black/60">Enter your details</p>
+      <PageSurface>
+        <div className="flex items-end justify-between">
+          <div>
+            <h1 className="text-2xl font-bold">Checkout</h1>
+            <p className="text-sm text-black/60">Enter your details</p>
+          </div>
+          <Link to="/cart" className="text-sm underline">
+            Back to cart
+          </Link>
         </div>
-        <Link to="/cart" className="text-sm underline">
-          Back to cart
-        </Link>
-      </div>
 
-      {err && (
-        <div className="mt-4 rounded-xl border px-4 py-3 text-sm bg-black text-white">
-          {err}
-        </div>
-      )}
+        {err && (
+          <div className="mt-4 rounded-xl border px-4 py-3 text-sm bg-black text-white">
+            {err}
+          </div>
+        )}
 
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
-        {/* Left */}
-        <form onSubmit={onPay} className="rounded-2xl border bg-white p-5">
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
+          <form onSubmit={onPay} className="rounded-2xl border bg-white p-5">
           <div className="font-semibold">Contact & Address</div>
 
           <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -226,33 +389,31 @@ export default function Checkout() {
             </div>
           </div>
 
-          {/* Payment methods */}
           <div className="mt-8">
-            <div className="font-semibold">Phương thức thanh toán</div>
+            <div className="font-semibold">Payment methods</div>
 
             <div className="mt-4 space-y-3">
-              {METHODS.map((m) => {
-                const selected = m.id === method;
+              {METHODS.map((item) => {
+                const selected = item.id === method;
+
                 return (
                   <button
-                    key={m.id}
+                    key={item.id}
                     type="button"
-                    onClick={() => setMethod(m.id)}
+                    onClick={() => setMethod(item.id)}
                     className={`w-full text-left rounded-2xl border p-4 flex items-center gap-4 transition ${
                       selected
                         ? "border-orange-500 ring-1 ring-orange-500"
                         : "border-black/10 hover:border-black/20"
                     }`}
                   >
-                    <div className="w-12 h-12 rounded-xl bg-black/10 flex items-center justify-center text-xl">
-                      {m.icon}
-                    </div>
+                    <PaymentLogo id={item.id} selected={selected} />
 
                     <div className="flex-1">
-                      <div className="font-semibold">{m.label}</div>
-                      {m.fee > 0 && (
+                      <div className="font-semibold">{item.label}</div>
+                      {item.fee > 0 && (
                         <div className="text-xs text-black/60">
-                          +{m.fee.toFixed(2)} €
+                          +{item.fee.toFixed(2)} EUR
                         </div>
                       )}
                     </div>
@@ -348,26 +509,26 @@ export default function Checkout() {
 
           <button
             type="submit"
+            disabled={submitting}
             className="mt-8 w-full px-4 py-3 rounded-xl bg-black text-white hover:opacity-90 transition"
           >
-            Place order (demo)
+            {submitting ? "Processing..." : "Place order (demo)"}
           </button>
 
           <p className="mt-3 text-xs text-black/60">
-            Demo checkout: will save purchased games to UserLibrary.
+            Demo checkout: purchased games are saved to UserLibrary.
           </p>
-        </form>
+          </form>
 
-        {/* Right */}
-        <aside className="rounded-2xl border bg-white p-5 h-fit">
+          <aside className="rounded-2xl border bg-white p-5 h-fit">
           <div className="font-semibold">Order summary</div>
 
           <div className="mt-4 space-y-3">
-            {items.map((it) => (
-              <div key={it.id} className="flex items-center gap-3">
+            {items.map((item) => (
+              <div key={item.id} className="flex items-center gap-3">
                 <img
-                  src={toImageUrl(it.image)}
-                  alt={it.name}
+                  src={toImageUrl(item.image)}
+                  alt={item.name}
                   className="w-12 h-12 rounded-xl object-cover border"
                   loading="lazy"
                   onError={(e) => {
@@ -376,14 +537,14 @@ export default function Checkout() {
                 />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium line-clamp-1">
-                    {it.name}
+                    {item.name}
                   </div>
                   <div className="text-xs text-black/60">
-                    Qty: {it.qty || 1}
+                    Qty: {item.qty || 1}
                   </div>
                 </div>
                 <div className="text-sm font-semibold">
-                  ${(it.price * (it.qty || 1)).toFixed(2)}
+                  ${(Number(item.price || 0) * Number(item.qty || 1)).toFixed(2)}
                 </div>
               </div>
             ))}
@@ -410,8 +571,9 @@ export default function Checkout() {
               <span>${total.toFixed(2)}</span>
             </div>
           </div>
-        </aside>
-      </div>
+          </aside>
+        </div>
+      </PageSurface>
     </div>
   );
 }

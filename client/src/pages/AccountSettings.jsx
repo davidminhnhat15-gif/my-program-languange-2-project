@@ -6,6 +6,7 @@ import {
   updateProfile,
   changePassword,
 } from "../store/auth.js";
+import PageSurface from "../components/common/PageSurface.jsx";
 
 export default function AccountSettings() {
   const navigate = useNavigate();
@@ -80,34 +81,34 @@ export default function AccountSettings() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-10">
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Account settings</h1>
-          <p className="text-sm text-black/60">Update profile & password</p>
+      <PageSurface>
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold">Account settings</h1>
+            <p className="text-sm text-black/60">Update profile & password</p>
+          </div>
+
+          <Link to="/account" className="text-sm underline">
+            Back to account
+          </Link>
         </div>
 
-        <Link to="/account" className="text-sm underline">
-          Back to account
-        </Link>
-      </div>
+        {err && (
+          <div className="mt-4 rounded-xl border px-4 py-3 text-sm bg-black text-white">
+            {err}
+          </div>
+        )}
+        {msg && (
+          <div className="mt-4 rounded-xl border px-4 py-3 text-sm bg-white">
+            {msg}
+          </div>
+        )}
 
-      {err && (
-        <div className="mt-4 rounded-xl border px-4 py-3 text-sm bg-black text-white">
-          {err}
-        </div>
-      )}
-      {msg && (
-        <div className="mt-4 rounded-xl border px-4 py-3 text-sm bg-white">
-          {msg}
-        </div>
-      )}
-
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Profile */}
-        <form
-          onSubmit={onSaveProfile}
-          className="rounded-2xl border bg-white p-6"
-        >
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <form
+            onSubmit={onSaveProfile}
+            className="rounded-2xl border bg-white p-6"
+          >
           <div className="font-semibold">Profile</div>
 
           <div className="mt-4 space-y-4">
@@ -135,13 +136,12 @@ export default function AccountSettings() {
               Save profile
             </button>
           </div>
-        </form>
+          </form>
 
-        {/* Password */}
-        <form
-          onSubmit={onChangePassword}
-          className="rounded-2xl border bg-white p-6"
-        >
+          <form
+            onSubmit={onChangePassword}
+            className="rounded-2xl border bg-white p-6"
+          >
           <div className="font-semibold">Change password</div>
 
           <div className="mt-4 space-y-4">
@@ -175,8 +175,9 @@ export default function AccountSettings() {
               Demo only — later you will connect backend API.
             </p>
           </div>
-        </form>
-      </div>
+          </form>
+        </div>
+      </PageSurface>
     </div>
   );
 }

@@ -53,7 +53,9 @@ export default function Footer() {
   );
 }
 
-function SocialIcon({ href, icon: IconComp, label }) {
+function SocialIcon({ href, icon, label }) {
+  const IconComp = icon;
+
   return (
     <a
       href={href}

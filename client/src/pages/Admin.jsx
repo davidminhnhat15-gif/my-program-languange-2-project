@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { isAuthenticated, isAdmin, getUser } from "../store/auth.js";
+import PageSurface from "../components/common/PageSurface.jsx";
 import {
   adminFetchGames,
   adminCreateGame,
   adminUpdateGame,
   adminDeleteGame,
+  adminPermanentDeleteGame,
   uploadGameImage,
   adminFetchUsers,
   adminDisableUser,
@@ -163,6 +165,29 @@ export default function Admin() {
     }
   };
 
+  const onPermanentDeleteGame = async (g) => {
+    if (
+      !confirm(
+        `Delete game "${g.name}" permanently?\n\nThis will remove it from the admin list. If the game already exists in orders or user libraries, the server will block deletion.`,
+      )
+    ) {
+      return;
+    }
+
+    setErrGames("");
+
+    try {
+      await adminPermanentDeleteGame(g.id);
+      await loadGames();
+
+      if (Number(editingId) === Number(g.id)) {
+        onReset();
+      }
+    } catch (e) {
+      setErrGames(e?.response?.data?.message || "Delete game failed.");
+    }
+  };
+
   const activeCount = useMemo(
     () => games.filter((g) => g.isActive).length,
     [games],
@@ -198,6 +223,7 @@ export default function Admin() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-10">
+      <PageSurface>
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Admin Panel</h1>
@@ -439,6 +465,12 @@ export default function Admin() {
                         Edit
                       </button>
                       <button
+                        onClick={() => onPermanentDeleteGame(g)}
+                        className="px-3 py-2 rounded-xl border border-red-200 text-red-600 text-sm transition hover:bg-red-600 hover:border-red-600 hover:text-white"
+                      >
+                        Delete
+                      </button>
+                      <button
                         onClick={() => onToggleGameActive(g)}
                         className="px-3 py-2 rounded-xl border text-sm hover:bg-black hover:text-white transition"
                       >
@@ -528,6 +560,7 @@ export default function Admin() {
           <div className="mt-4 text-xs text-black/60"></div>
         </>
       )}
+      </PageSurface>
     </div>
   );
 }

@@ -1,108 +1,108 @@
-import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { loadWishlist, removeFromWishlist } from "../store/actions.js";
+import { isAuthenticated } from "../store/auth.js";
 import { getWishlistItems } from "../store/storage.js";
-import { addToCart, toggleWishlist } from "../store/actions.js";
-import { toImageUrl } from "../utils/image.js";
+import ProductCard from "../components/product/ProductCard.jsx";
+import PageSurface from "../components/common/PageSurface.jsx";
 
 export default function Wishlist() {
-  const [items, setItems] = useState([]);
+  const [games, setGames] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
+
+  const hydrateWishlist = async () => {
+    setLoading(true);
+    setErr("");
+
+    try {
+      const list = await loadWishlist();
+      setGames(Array.isArray(list) ? list : []);
+    } catch (error) {
+      setErr(error?.response?.data?.message || "Failed to load wishlist.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const update = () => setItems(getWishlistItems());
-    update();
+    const syncFromStore = () => {
+      setGames(getWishlistItems());
+      setLoading(false);
+    };
 
-    window.addEventListener("store:changed", update);
-    window.addEventListener("storage", update);
+    hydrateWishlist();
+
+    window.addEventListener("store:changed", syncFromStore);
+    window.addEventListener("storage", syncFromStore);
+    window.addEventListener("auth:changed", hydrateWishlist);
+
     return () => {
-      window.removeEventListener("store:changed", update);
-      window.removeEventListener("storage", update);
+      window.removeEventListener("store:changed", syncFromStore);
+      window.removeEventListener("storage", syncFromStore);
+      window.removeEventListener("auth:changed", hydrateWishlist);
     };
   }, []);
 
-  const onRemove = (p) => {
-    toggleWishlist(p); // action sẽ tự setWishlistItems + emit
-  };
+  const onRemove = async (gameId) => {
+    setErr("");
 
-  if (!items.length) {
-    return (
-      <div className="max-w-6xl mx-auto px-4 py-10">
-        <h1 className="text-2xl font-bold">Wishlist</h1>
-        <p className="mt-2 text-black/60">No games saved yet.</p>
-        <Link to="/catalog" className="inline-block mt-4 underline">
-          Browse catalog
-        </Link>
-      </div>
-    );
-  }
+    try {
+      const next = await removeFromWishlist(gameId);
+      setGames(Array.isArray(next) ? next : []);
+      window.dispatchEvent(new CustomEvent("wishlist:changed"));
+    } catch (error) {
+      setErr(error?.response?.data?.message || "Remove failed.");
+    }
+  };
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-10">
-      <div className="flex items-end justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Wishlist</h1>
-          <p className="text-sm text-black/60">Games you saved</p>
-        </div>
-        <Link to="/catalog" className="text-sm underline">
-          Browse more
-        </Link>
-      </div>
-
-      <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-        {items.map((p) => (
-          <div
-            key={p.id}
-            className="rounded-2xl border bg-white overflow-hidden"
-          >
-            <Link to={`/product/${p.id}`} className="block relative">
-              <div className="aspect-[16/9] bg-black/5 overflow-hidden">
-                <img
-                  src={toImageUrl(p.image)}
-                  alt={p.name || "Game"}
-                  className="w-full h-full object-cover"
-                  loading="lazy"
-                  onError={(e) => {
-                    e.currentTarget.src = "/images/hero-bg.jpg";
-                  }}
-                />
-              </div>
-            </Link>
-
-            <div className="p-4">
-              <Link to={`/product/${p.id}`} className="block">
-                <div className="font-semibold line-clamp-1">{p.name}</div>
-                <div className="mt-1 text-xs text-black/60">
-                  {p.genre || "Unknown"} • {p.platform || "PC"}{" "}
-                  {p.rating ? `• ⭐ ${Number(p.rating).toFixed(1)}` : ""}
-                </div>
-              </Link>
-
-              <div className="mt-3 flex items-center justify-between gap-2">
-                <div className="font-bold">
-                  ${Number(p.price || 0).toFixed(2)}
-                </div>
-              </div>
-
-              <div className="mt-4 flex items-center gap-2">
-                <button
-                  type="button"
-                  className="flex-1 px-4 py-2 rounded-xl bg-black text-white font-semibold"
-                  onClick={() => addToCart(p, 1)}
-                >
-                  Add to cart
-                </button>
-
-                <button
-                  type="button"
-                  className="px-3 py-2 rounded-xl border text-sm hover:bg-black hover:text-white transition"
-                  onClick={() => onRemove(p)}
-                >
-                  Remove
-                </button>
-              </div>
-            </div>
+      <PageSurface>
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold">Wishlist</h1>
+            <p className="text-sm text-black/60">
+              {isAuthenticated()
+                ? "Games you saved"
+                : "Saved locally on this device"}
+            </p>
           </div>
-        ))}
-      </div>
+          <Link to="/catalog" className="text-sm underline">
+            Back to catalog
+          </Link>
+        </div>
+
+        {loading && <div className="mt-6 text-black/60">Loading...</div>}
+
+        {err && (
+          <div className="mt-6 rounded-xl border px-4 py-3 text-sm bg-black text-white">
+            {err}
+          </div>
+        )}
+
+        {!loading && !err && games.length === 0 && (
+          <div className="mt-6 text-black/60">Wishlist is empty.</div>
+        )}
+
+        {!loading && !err && games.length > 0 && (
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {games.map((game) => (
+              <div key={game.id} className="relative">
+                <ProductCard product={game} mode="store" />
+
+                <button
+                  type="button"
+                  onClick={() => onRemove(game.id)}
+                  className="mt-2 w-full rounded-xl border px-4 py-2 transition hover:bg-black hover:text-white"
+                >
+                  Remove from wishlist
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </PageSurface>
     </div>
   );
 }

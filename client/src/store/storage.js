@@ -5,22 +5,22 @@ function emitStoreChange() {
   window.dispatchEvent(new CustomEvent("store:changed"));
 }
 
-// tạo suffix theo user để tách data theo tài khoản
+// suffix theo user để tách data theo tài khoản
 function getUserKeySuffix() {
   const u = getUser();
-  // ưu tiên id, nếu không có thì dùng email/username
   const raw = u?.id ?? u?.userId ?? u?.email ?? u?.username;
   return raw ? String(raw) : "guest";
 }
 
-// keys theo user
 function cartKey() {
   return `cart_items:${getUserKeySuffix()}`;
 }
+
 function wishlistKey() {
   return `wishlist_items:${getUserKeySuffix()}`;
 }
 
+// ---------------- CART ----------------
 export function getCartItems() {
   try {
     return JSON.parse(localStorage.getItem(cartKey())) || [];
@@ -39,6 +39,7 @@ export function clearCart() {
   emitStoreChange();
 }
 
+// ---------------- WISHLIST ----------------
 export function getWishlistItems() {
   try {
     return JSON.parse(localStorage.getItem(wishlistKey())) || [];
@@ -57,11 +58,9 @@ export function clearWishlist() {
   emitStoreChange();
 }
 
-/**
- * (Tuỳ chọn) Xoá dữ liệu kiểu cũ (không theo user) để tránh UI đọc nhầm file cũ ở nơi khác
- * Gọi 1 lần khi app start nếu muốn.
- */
+// ---------------- LEGACY CLEANUP ----------------
 export function cleanupLegacyStoreKeys() {
+  // xoá key kiểu cũ không có suffix (tránh UI đọc nhầm)
   localStorage.removeItem("cart_items");
   localStorage.removeItem("wishlist_items");
 }

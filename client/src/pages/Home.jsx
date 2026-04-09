@@ -1,18 +1,115 @@
-// client/src/pages/Home.jsx
 import { Link } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import ProductCard from "../components/product/ProductCard.jsx";
 import HeroSlider from "../components/common/HeroSlider.jsx";
 import { fetchHomeSlider, fetchTopDeals } from "../api/home.js";
+import { toImageUrl } from "../utils/image.js";
 
-const SERVER_ORIGIN = "http://localhost:5001";
 const FALLBACK_IMG = "/images/hero-bg.jpg";
+const PROMO_SLIDES = [
+  {
+    title: "Epic RPG worlds",
+    subtitle: "Big adventures, instant delivery and curated RPG picks in one place.",
+    image: "/images/TheWitcher3.jpg",
+    badge: "RPG",
+    meta: "RPG | Story Rich",
+    to: "/catalog?genre=RPG",
+    secondaryTo: "/catalog",
+    sectionTitle: "Genre Spotlight",
+    price: null,
+    oldPrice: null,
+  },
+  {
+    title: "Fast racing nights",
+    subtitle: "Open-road racing games and arcade speed picks for your next session.",
+    image: "/images/FH5.jpg",
+    badge: "Racing",
+    meta: "Racing | Open World",
+    to: "/catalog?genre=Racing",
+    secondaryTo: "/catalog",
+    sectionTitle: "Weekend Picks",
+    price: null,
+    oldPrice: null,
+  },
+  {
+    title: "Indie and roguelike runs",
+    subtitle: "Tighter budgets, sharper gameplay loops and more replay value.",
+    image: "/images/Hades.jpg",
+    badge: "Indie",
+    meta: "Indie | Roguelike",
+    to: "/catalog?genre=Indie",
+    secondaryTo: "/catalog",
+    sectionTitle: "Fresh Finds",
+    price: null,
+    oldPrice: null,
+  },
+];
 
-function toImageUrl(src) {
-  if (!src) return FALLBACK_IMG;
-  if (src.startsWith("http://") || src.startsWith("https://")) return src;
-  if (src.startsWith("/")) return `${SERVER_ORIGIN}${src}`; // /uploads/...
-  return src;
+function summarizeText(value, fallback = "", maxLength = 108) {
+  const normalized = String(value || "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!normalized) {
+    return fallback;
+  }
+
+  if (normalized.length <= maxLength) {
+    return normalized;
+  }
+
+  return `${normalized.slice(0, maxLength - 1).trimEnd()}...`;
+}
+
+function dedupeSlides(slides) {
+  const seen = new Set();
+
+  return slides.filter((slide) => {
+    if (!slide) {
+      return false;
+    }
+
+    const key = slide.id
+      ? `game-${slide.id}`
+      : `promo-${slide.title}-${slide.image}`;
+
+    if (seen.has(key)) {
+      return false;
+    }
+
+    seen.add(key);
+    return true;
+  });
+}
+
+function buildSlide(game, fallbackSectionTitle = "Featured Picks") {
+  const price = Number(game?.price || 0);
+  const oldPrice = Number(game?.oldPrice || 0);
+  const discount =
+    oldPrice > price && oldPrice > 0
+      ? Math.round(((oldPrice - price) / oldPrice) * 100)
+      : 0;
+
+  const meta = [game?.genre, game?.platform].filter(Boolean).join(" | ");
+  const fallbackSubtitle = meta || "Instant delivery and trusted checkout.";
+  const subtitle = summarizeText(
+    game?.featuredSubtitle || game?.longDescription,
+    fallbackSubtitle,
+  );
+
+  return {
+    id: game?.id,
+    title: game?.name || "Featured game",
+    subtitle,
+    image: toImageUrl(game?.image),
+    badge: discount > 0 ? `-${discount}%` : "Hot",
+    meta,
+    to: game?.id ? `/product/${game.id}` : "/catalog",
+    secondaryTo: "/catalog",
+    sectionTitle: discount > 0 ? "Weekly Deals" : fallbackSectionTitle,
+    price: price > 0 ? price : null,
+    oldPrice: discount > 0 ? oldPrice : null,
+  };
 }
 
 export default function Home() {
@@ -23,21 +120,28 @@ export default function Home() {
 
   useEffect(() => {
     let alive = true;
+
     (async () => {
       try {
         setLoading(true);
         setErr("");
 
-        const [s, d] = await Promise.all([fetchHomeSlider(), fetchTopDeals(6)]);
+        const [sliderData, dealsData] = await Promise.all([
+          fetchHomeSlider(),
+          fetchTopDeals(8),
+        ]);
 
         if (!alive) return;
-        setSliderGames(Array.isArray(s) ? s : []);
-        setTopDeals(Array.isArray(d) ? d : []);
-      } catch (e) {
+
+        setSliderGames(Array.isArray(sliderData) ? sliderData : []);
+        setTopDeals(Array.isArray(dealsData) ? dealsData : []);
+      } catch (error) {
         if (!alive) return;
-        setErr(e?.response?.data?.message || "Failed to load home data.");
+        setErr(error?.response?.data?.message || "Failed to load home data.");
       } finally {
-        if (alive) setLoading(false);
+        if (alive) {
+          setLoading(false);
+        }
       }
     })();
 
@@ -46,46 +150,93 @@ export default function Home() {
     };
   }, []);
 
-  // Today’s highlight lấy từ topDeals[0] (giảm mạnh nhất)
-  const highlight = useMemo(() => topDeals[0] || null, [topDeals]);
-
-  // Build slider items từ DB (IsFeatured = 1)
   const sliderItems = useMemo(() => {
-    const itemsFromDb = sliderGames.map((g) => ({
-      title: g.name,
-      subtitle: g.featuredSubtitle || "Find discounts and instant delivery.",
-      image: toImageUrl(g.image),
-      badge: g.featuredBadge || "Hot",
-      to: g.id ? `/product/${g.id}` : "/catalog",
-      secondaryTo: "/catalog",
-      sectionTitle: "New Releases",
-    }));
+    const dealsById = new Map(topDeals.map((game) => [game.id, game]));
+    const dealSlides = topDeals.map((game, index) =>
+      buildSlide(game, index === 0 ? "Weekly Deals" : "Top Discounts"),
+    );
 
-    // fallback nếu DB chưa set featured
-    if (itemsFromDb.length > 0) return itemsFromDb;
+    const curatedSlides = sliderGames
+      .filter((game) => game?.id)
+      .map((game, index) =>
+        buildSlide(
+          {
+            ...(dealsById.get(game.id) || {}),
+            ...game,
+          },
+          index === 0 ? "Featured Picks" : "Fresh Deals",
+        ),
+      );
 
-    // fallback slide demo
+    const apiPromoSlides = sliderGames
+      .filter((game) => !game?.id)
+      .map((slide, index) => ({
+        title: slide?.title || "Featured game",
+        subtitle: summarizeText(
+          slide?.subtitle,
+          "Instant delivery and trusted checkout.",
+        ),
+        image: toImageUrl(slide?.image),
+        badge: slide?.badge || "Hot",
+        meta: slide?.meta || "Curated Picks",
+        to: slide?.to || "/catalog",
+        secondaryTo: slide?.secondaryTo || "/catalog",
+        sectionTitle: slide?.sectionTitle || "Featured Picks",
+        price: null,
+        oldPrice: null,
+        id: slide?.id || `api-promo-${index}`,
+      }));
+
+    const mergedSlides = dedupeSlides([
+      ...dealSlides,
+      ...curatedSlides,
+      ...apiPromoSlides,
+      ...PROMO_SLIDES,
+    ]).slice(0, 6);
+
+    if (mergedSlides.length > 0) {
+      return mergedSlides;
+    }
+
     return [
       {
         title: "Top deals this week",
         subtitle: "Find discounts and instant delivery.",
         image: FALLBACK_IMG,
         badge: "Hot",
+        meta: "Deals | Instant delivery",
         to: "/catalog",
         secondaryTo: "/catalog",
-        sectionTitle: "New Releases",
+        sectionTitle: "Featured Picks",
+        price: null,
+        oldPrice: null,
       },
       {
-        title: highlight?.name || "Featured game",
-        subtitle: "Best discount right now (demo).",
-        image: toImageUrl(highlight?.image),
-        badge: "-%",
-        to: highlight?.id ? `/product/${highlight.id} ` : "/catalog",
+        title: "NeonPlay picks",
+        subtitle: "Browse action, indie, RPG and more in one place.",
+        image: FALLBACK_IMG,
+        badge: "New",
+        meta: "Action | Indie | RPG",
+        to: "/catalog",
         secondaryTo: "/catalog",
-        sectionTitle: "New Releases",
+        sectionTitle: "Fresh Deals",
+        price: null,
+        oldPrice: null,
+      },
+      {
+        title: "Play instantly",
+        subtitle: "Buy cheaper and jump into your next game right away.",
+        image: FALLBACK_IMG,
+        badge: "Fast",
+        meta: "Checkout | Instant access",
+        to: "/catalog",
+        secondaryTo: "/catalog",
+        sectionTitle: "Weekly Deals",
+        price: null,
+        oldPrice: null,
       },
     ];
-  }, [sliderGames, highlight]);
+  }, [sliderGames, topDeals]);
 
   const categories = [
     "RPG",
@@ -98,125 +249,92 @@ export default function Home() {
 
   return (
     <div>
-      {/* HERO */}
-      <section
-        className="relative text-white border-b border-white/10 bg-cover bg-center"
-        style={{ backgroundImage: `url(${FALLBACK_IMG})` }}
-      >
-        <div className="absolute inset-0 bg-black/10" />
-        <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/50 to-transparent" />
+      <section className="relative border-b border-white/10 text-white">
+        <img
+          src={FALLBACK_IMG}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 h-full w-full object-cover object-center brightness-[1.08] contrast-[1.08] saturate-[1.18]"
+        />
+        <div className="absolute inset-0 bg-black/8" />
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(2,6,23,0.44)_0%,rgba(2,6,23,0.22)_40%,rgba(2,6,23,0.5)_100%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.12),transparent_38%)]" />
 
-        <div className="relative z-10 max-w-6xl mx-auto px-4 py-16 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-          <div>
-            <div className="inline-flex items-center gap-2 text-xs bg-white/10 border border-white/10 px-3 py-1 rounded-full">
-              🔥 Hot Deals • Instant delivery
+        <div className="relative z-10 mx-auto max-w-4xl px-4 py-14 text-center lg:py-16">
+          <div className="mx-auto max-w-3xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 py-1 text-xs">
+              Hot Deals | Instant delivery
             </div>
 
-            <h1 className="mt-4 text-4xl font-bold leading-tight">
+            <h1 className="mt-4 text-4xl font-bold leading-tight sm:text-5xl">
               Buy games cheaper.{" "}
               <span className="text-white/70">Play instantly.</span>
             </h1>
 
-            <div className="mt-6 flex flex-wrap gap-3">
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link
                 to="/catalog"
-                className="px-6 py-3 rounded-2xl bg-white text-black font-semibold"
+                className="rounded-2xl bg-white px-6 py-3 font-semibold text-black"
               >
                 Browse catalog
               </Link>
               <Link
                 to="/catalog"
-                className="px-6 py-3 rounded-2xl border border-white/30 text-white hover:bg-white/10 transition"
+                className="rounded-2xl border border-white/30 px-6 py-3 text-white transition hover:bg-white/10"
               >
                 View top deals
               </Link>
             </div>
 
-            <div className="mt-8 flex flex-wrap gap-2">
-              {categories.map((c) => (
+            <div className="mt-8 flex flex-wrap justify-center gap-2">
+              {categories.map((category) => (
                 <Link
-                  key={c}
-                  to={`/catalog?genre=${encodeURIComponent(c)}`}
-                  className="text-xs px-3 py-2 rounded-full bg-white/10 border border-white/10 hover:bg-white/20"
+                  key={category}
+                  to={`/catalog?genre=${encodeURIComponent(category)}`}
+                  className="rounded-full border border-white/10 bg-white/10 px-3 py-2 text-xs hover:bg-white/20"
                 >
-                  {c}
+                  {category}
                 </Link>
               ))}
             </div>
-          </div>
 
-          {/* Today's highlight */}
-          <div className="rounded-3xl border border-white/20 bg-white/10 backdrop-blur-md overflow-hidden">
-            <div className="p-6">
-              <div className="text-sm text-white/70">Today’s highlight</div>
-
-              {loading ? (
-                <div className="mt-4 text-white/70">Loading...</div>
-              ) : !highlight ? (
-                <div className="mt-4 text-white/70">
-                  No deals yet. Add games to DB.
-                </div>
-              ) : (
-                <>
-                  <div className="mt-2 text-2xl font-bold">
-                    {highlight.name}
-                  </div>
-                  <div className="mt-2 text-white/70">
-                    {highlight.featuredSubtitle ||
-                      "Save big with our best discount."}
-                  </div>
-
-                  <div className="mt-5 flex items-center gap-3">
-                    <div className="text-3xl font-bold">
-                      ${Number(highlight.price).toFixed(2)}
-                    </div>
-                    {highlight.oldPrice ? (
-                      <div className="text-white/60 line-through">
-                        ${Number(highlight.oldPrice).toFixed(2)}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <Link
-                    to={`/product/${highlight.id}`}
-                    className="inline-block mt-6 px-5 py-3 rounded-2xl bg-white text-black font-semibold"
-                  >
-                    View game
-                  </Link>
-                </>
-              )}
-
-              {err && <div className="mt-4 text-sm text-red-200">{err}</div>}
-            </div>
+            {err && <div className="mt-5 text-sm text-red-200">{err}</div>}
           </div>
         </div>
       </section>
 
-      {/* SLIDER */}
-      <section className="max-w-6xl mx-auto px-4 -mt-10 pb-10">
-        <HeroSlider items={sliderItems} autoMs={4500} />
+      <section className="mx-auto max-w-[58rem] px-4 py-10">
+        <HeroSlider items={sliderItems} autoMs={5200} />
       </section>
 
-      {/* TOP DEALS */}
-      <section className="max-w-6xl mx-auto px-4 py-10">
-        <div className="flex items-end justify-between">
+      <section className="mx-auto max-w-6xl px-4 py-10">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h2 className="text-2xl font-bold">Top deals</h2>
-            <p className="text-sm text-black/60">Best discounts right now</p>
+            <div className="inline-flex rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/75">
+              Store highlights
+            </div>
+            <h2 className="mt-3 text-2xl font-bold text-white">Top deals</h2>
+            <p className="mt-1 text-sm text-white/70">
+              Best discounts right now
+            </p>
           </div>
-          <Link to="/catalog" className="text-sm underline">
+
+          <Link
+            to="/catalog"
+            className="inline-flex w-fit items-center rounded-full border border-white/16 bg-white/10 px-4 py-2 text-sm font-medium text-white/85 transition hover:border-white/24 hover:bg-white/16 hover:text-white"
+          >
             View all
           </Link>
         </div>
 
         {loading ? (
-          <div className="mt-5 text-black/60">Loading games...</div>
+          <div className="mt-6 text-sm text-white/70">Loading games...</div>
         ) : topDeals.length === 0 ? (
-          <div className="mt-5 text-black/60">No deals yet.</div>
+          <div className="mt-6 text-sm text-white/70">No deals yet.</div>
         ) : (
-          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {topDeals.map((p) => (
-              <ProductCard key={p.id} product={p} />
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {topDeals.map((product) => (
+              <ProductCard key={product.id} product={product} />
             ))}
           </div>
         )}

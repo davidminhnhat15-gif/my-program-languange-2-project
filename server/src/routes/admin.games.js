@@ -136,13 +136,20 @@ router.put("/games/:id", authMiddleware, requireAdmin, async (req, res) => {
 router.delete("/games/:id", authMiddleware, requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
+    if (!Number.isFinite(id)) {
+      return res.status(400).json({ message: "Invalid id" });
+    }
 
     const pool = await getPool();
-    await pool.request().input("id", id).query(`
+    const result = await pool.request().input("id", id).query(`
         UPDATE dbo.Games
         SET IsActive = 0
         WHERE GameId = @id
       `);
+
+    if ((result.rowsAffected?.[0] || 0) === 0) {
+      return res.status(404).json({ message: "Game not found" });
+    }
 
     res.json({ ok: true });
   } catch (err) {
@@ -150,5 +157,89 @@ router.delete("/games/:id", authMiddleware, requireAdmin, async (req, res) => {
     res.status(500).json({ message: "Server error" });
   }
 });
+
+/**
+ * DELETE (hard) /api/v1/admin/games/:id/permanent
+ */
+router.delete(
+  "/games/:id/permanent",
+  authMiddleware,
+  requireAdmin,
+  async (req, res) => {
+    let tx;
+
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isFinite(id)) {
+        return res.status(400).json({ message: "Invalid id" });
+      }
+
+      const pool = await getPool();
+      const exists = await pool.request().input("id", id).query(`
+        SELECT TOP 1 GameId AS id, Name AS name
+        FROM dbo.Games
+        WHERE GameId = @id
+      `);
+
+      const game = exists.recordset?.[0];
+      if (!game) {
+        return res.status(404).json({ message: "Game not found" });
+      }
+
+      const usage = await pool.request().input("id", id).query(`
+        SELECT
+          (SELECT COUNT(*) FROM dbo.OrderItems WHERE GameId = @id) AS orderCount,
+          (SELECT COUNT(*) FROM dbo.UserLibrary WHERE GameId = @id) AS libraryCount,
+          (SELECT COUNT(*) FROM dbo.Cart WHERE GameId = @id) AS cartCount,
+          (SELECT COUNT(*) FROM dbo.Wishlist WHERE GameId = @id) AS wishlistCount
+      `);
+
+      const counts = usage.recordset?.[0] || {};
+      const orderCount = Number(counts.orderCount || 0);
+      const libraryCount = Number(counts.libraryCount || 0);
+
+      if (orderCount > 0 || libraryCount > 0) {
+        return res.status(409).json({
+          message:
+            "This game already exists in orders or user libraries. Disable it instead of deleting permanently.",
+          usage: {
+            orders: orderCount,
+            libraries: libraryCount,
+            cart: Number(counts.cartCount || 0),
+            wishlist: Number(counts.wishlistCount || 0),
+          },
+        });
+      }
+
+      tx = pool.transaction();
+      await tx.begin();
+
+      await tx.request().input("id", id).query(`
+        DELETE FROM dbo.Cart WHERE GameId = @id;
+        DELETE FROM dbo.Wishlist WHERE GameId = @id;
+        DELETE FROM dbo.Games WHERE GameId = @id;
+      `);
+
+      await tx.commit();
+
+      return res.json({
+        ok: true,
+        deletedId: id,
+        deletedName: game.name,
+      });
+    } catch (err) {
+      if (tx) {
+        try {
+          await tx.rollback();
+        } catch {
+          // ignore rollback error
+        }
+      }
+
+      console.error("ADMIN HARD DELETE GAME ERROR:", err);
+      return res.status(500).json({ message: "Server error" });
+    }
+  },
+);
 
 export default router;

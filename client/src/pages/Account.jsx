@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { getUser, logout, isAuthenticated } from "../store/auth.js";
+import PageSurface from "../components/common/PageSurface.jsx";
 
 export default function Account() {
   const navigate = useNavigate();
@@ -23,27 +24,29 @@ export default function Account() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-10">
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Account</h1>
-          <p className="text-sm text-black/60">Manage your profile & library</p>
+      <PageSurface>
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold">Account</h1>
+            <p className="text-sm text-black/60">
+              Manage your profile & library
+            </p>
+          </div>
+
+          <button
+            onClick={() => {
+              logout();
+              navigate("/");
+            }}
+            className="px-4 py-2 rounded-xl bg-black text-white"
+          >
+            Logout
+          </button>
         </div>
 
-        <button
-          onClick={() => {
-            logout();
-            navigate("/");
-          }}
-          className="px-4 py-2 rounded-xl bg-black text-white"
-        >
-          Logout
-        </button>
-      </div>
-
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
-        {/* Left */}
-        <section className="rounded-2xl border bg-white p-6">
-          <div className="font-semibold text-lg">Profile</div>
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
+          <section className="rounded-2xl border bg-white p-6">
+            <div className="font-semibold text-lg">Profile</div>
 
           <div className="mt-4 space-y-2 text-sm">
             <div>
@@ -72,11 +75,10 @@ export default function Account() {
               My library
             </Link>
           </div>
-        </section>
+          </section>
 
-        {/* Right */}
-        <aside className="rounded-2xl border bg-white p-6 h-fit">
-          <div className="font-semibold">Quick actions</div>
+          <aside className="rounded-2xl border bg-white p-6 h-fit">
+            <div className="font-semibold">Quick actions</div>
 
           <div className="mt-4 space-y-3">
             <Link
@@ -98,8 +100,9 @@ export default function Account() {
               View wishlist
             </Link>
           </div>
-        </aside>
-      </div>
+          </aside>
+        </div>
+      </PageSurface>
     </div>
   );
 }
